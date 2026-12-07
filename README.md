@@ -1,18 +1,63 @@
 # zoho-projects-axi
 
-Read-only [Zoho Projects](https://www.zoho.com/projects/) for AI agents. Two front-ends share one command layer:
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+![Zoho access: read-only](https://img.shields.io/badge/Zoho%20access-read--only-green.svg)
+
+Read-only [Zoho Projects](https://www.zoho.com/projects/) for AI agents, built to cost few tokens and to be safe to
+leave switched on. Two front-ends share one command layer:
 
 - **`zoho-projects-axi`**, a command-line tool whose output is compact [TOON](https://github.com/toon-format/toon) text
-  (`--json` gives JSON), built to cost an agent few tokens.
+  (`--json` gives JSON).
 - **A six-tool MCP server** (`zoho-projects-axi mcp`) that returns the same text, for MCP clients such as Claude Code and
   Claude Desktop.
 
-It never creates or changes anything in Zoho: only GET requests (plus the OAuth token refresh) can leave the process.
+What you can rely on (each is enforced by tests, not just stated):
 
-Install it as a Claude Code plugin in two commands and sign in with your browser: see [Install](#install). Pick the
-skill + CLI plugin (cheapest on tokens) or the MCP plugin (native tools).
+- **Read-only.** Only GET requests, plus the OAuth token refresh, can leave the process. Sign-in asks for read scopes only.
+- **Token-lean.** Lean default views, per-command token budgets, a local cache, and hooks that print nothing unless there
+  is something to say. See [Why](#why).
+- **Local-first.** Secrets live in one mode-600 file; there is no telemetry; the only hosts it contacts are Zoho's.
+  See [Security and privacy](#security-and-privacy).
 
 Version 0.2.0 is a breaking rewrite of the 0.1.x MCP server. See [CHANGELOG.md](CHANGELOG.md).
+
+## Contents
+
+[Quickstart](#quickstart) · [Why](#why) · [Install](#install) · [Security and privacy](#security-and-privacy) ·
+[Configure](#configure) · [CLI quick reference](#cli-quick-reference) · [Use it from Claude (MCP)](#use-it-from-claude-mcp) ·
+[Claude Code hooks and skill](#claude-code-hooks-and-skill) · [Cache](#cache) · [Troubleshooting](#troubleshooting) ·
+[Production checklist](#production-checklist) · [Development](#development) ·
+[Known limitations](#known-limitations-and-what-is-unverified) · [Layout](#layout)
+
+## Quickstart
+
+You need [uv](https://docs.astral.sh/uv/) (`brew install uv`) and a Zoho Projects account. In Claude Code:
+
+```text
+/plugin marketplace add harsh-simform/zoho-projects-axi
+/plugin install zoho-projects-axi-skill@zoho-projects-axi
+/zoho-projects-axi-skill:login
+```
+
+Then run these inside your repository. With the plugin, Claude runs them through its Bash tool (ask it to, or use
+`/zoho-doctor`); if you installed the CLI yourself (see [Without the plugins](#without-the-plugins)) run them in a terminal:
+
+```bash
+zoho-projects-axi doctor
+zoho-projects-axi project use "Demo Site" --repo
+zoho-projects-axi me "Asha K"
+```
+
+1. **Sign in.** `login` opens Zoho's consent page in your browser (read-only scopes) and saves the refresh token to a
+   mode-600 config file. If a build ships no Zoho client, `zoho-projects-axi auth login-help` shows the one-time registration.
+2. **`doctor`** shows what is set up and names the one command to run next. It never prints a secret, and `--offline`
+   skips its only network call. In Claude Code the same check is `/zoho-doctor`.
+3. **`project use NAME --repo`** writes a `.zoho-project` file (`PORTAL:PROJECT`, ids only) at the root of the checkout.
+   Commit it and every teammate gets the right project with no setup. Without `--repo` it sets your global default.
+4. **`me NAME`** tells `tasks --owner me` and the `mine=` count who you are (your name as `zoho-projects-axi people` shows it).
+
+Now mention a task (`look at PROJ1-T123`) and Claude starts the turn already knowing its title, status, owner and due date.
 
 ## Why
 
@@ -37,20 +82,21 @@ read the numbers as regression guards and relative sizes, not billing figures.
 | SessionStart hook output | 83 | 150 | `tests/test_session_start.py` |
 | UserPromptSubmit hook, prompt names 1 task / 3 tasks (nothing named: 0) | 37 / 64 | 60 / 130 | `tests/test_prompt_context.py` |
 | SessionStart setup notice (credentials or default project missing) | about 25 | 40 | `tests/test_session_start.py` |
+| `doctor` on an unconfigured machine (the longest case) | 152 | 200 | `tests/test_onboarding.py` |
 | `--help` of one command (recorded for `task`: 180, `bug`: 166) | 166 to 180 | 250 per command | `tests/test_cmd_task.py`, `tests/test_cmd_bug.py` |
 
-Run the suite to see every measured/allowed pair (`venv/bin/python -m pytest tests -q` prints a "token budgets"
-table). The estimator and its weakness are described in [tests/README.md](tests/README.md). The README does not
-claim anything about the size of 0.1.x tool *output*: only its tool schemas were measured.
+Run the suite to see every measured/allowed pair (`python -m pytest tests -q` prints a "token budgets" table). The
+estimator and its weakness are described in [tests/README.md](tests/README.md). The README does not claim anything
+about the size of 0.1.x tool *output*: only its tool schemas were measured.
 
 How the savings are made: lean default views with explicit slices (`--comments`, `--history`, ...), long text cut
 with a size hint, a local response cache, `resolve` to turn free text into exact commands without a network call,
-and `help[]` lines that tell the agent the next command instead of making it guess.
+`--fields` and `--query` to trim lists, and `help[]` lines that tell the agent the next command instead of making it guess.
 
 ## Install
 
 Pick one. Both need [uv](https://docs.astral.sh/uv/) (`brew install uv`) and run zoho-projects-axi through it, so there
-is nothing else to install. Once you are signed in (below), Zoho opens in your browser once and you are done.
+is nothing else to install. Python 3.10 or newer is required (uv fetches it if needed).
 
 ### Option 1: skill + CLI (lightest on tokens)
 
@@ -59,9 +105,8 @@ is nothing else to install. Once you are signed in (below), Zoho opens in your b
 /plugin install zoho-projects-axi-skill@zoho-projects-axi
 ```
 
-Claude gets the `zoho-projects-axi` command on its Bash PATH, a skill that teaches it `resolve` and slices, and two
-hooks. Nothing else is loaded into the session until a Zoho question comes up. Tip: allow
-`Bash(zoho-projects-axi:*)` in your permissions to avoid prompts.
+Claude gets the `zoho-projects-axi` command on its Bash PATH, a skill that teaches it `resolve` and slices, two hooks and
+four slash commands. Nothing else is loaded into the session until a Zoho question comes up.
 
 - **SessionStart:** a cache-only project snapshot (about 83 tokens, plus `mine=N` when you set `me`). If sign-in or the
   default project is missing it prints one short line saying what to run instead.
@@ -69,11 +114,9 @@ hooks. Nothing else is loaded into the session until a Zoho question comes up. T
   the turn already knowing its key, title, status, owner and due date: about 37 tokens for one task, never more than
   three tasks, each shown once per session, no description. A prompt that names nothing costs 0 tokens and does not even
   start `uvx` (a shell `grep` filters it first). Loose words like "task 5" are not treated as keys.
-- **Commands:** `/zoho-mine` (your open tasks; set `me = "Your Name"` in the config), `/zoho-start KEY` (read the task,
-  then branch `feat/KEY-slug`) and `/zoho-pr` (draft a PR from the task named in the branch). Each costs about one line
-  of description while idle.
-- **Slimmer lists:** `tasks --owner me`, `tasks --query TEXT` (key or title, current page) and `tasks --fields key,status`.
-  `hooks install` (outside the plugin) still installs only the SessionStart hook.
+- **Commands:** `/zoho-mine` (your open tasks), `/zoho-start KEY` (read the task, then branch `feat/KEY-slug`),
+  `/zoho-pr` (draft a PR from the task named in the branch) and `/zoho-doctor`. Each costs about one line of description
+  while idle. If your client lists them with the plugin prefix, use the long form, for example `/zoho-projects-axi-skill:zoho-mine`.
 
 ### Option 2: MCP server (native tools, no Bash needed)
 
@@ -94,13 +137,11 @@ In either option run `/zoho-projects-axi-skill:login` (or `/zoho-projects-axi-mc
 uvx --from git+https://github.com/harsh-simform/zoho-projects-axi zoho-projects-axi auth login
 ```
 
-Zoho's consent page opens in your browser and the refresh token is saved for you. Read-only scopes only. If a build
-ships no Zoho client, `zoho-projects-axi auth login-help` shows the one-time registration (see [Configure](#configure)).
+Zoho's consent page opens in your browser and the refresh token is saved for you. Read-only scopes only.
 
 ### Without the plugins
 
-Requires Python 3.10 or newer. Install from git as an isolated tool, which puts `zoho-projects-axi` (and the short
-alias `zoho`) on your `PATH`:
+Install from git as an isolated tool, which puts `zoho-projects-axi` (and the short alias `zoho`) on your `PATH`:
 
 ```bash
 uv tool install git+https://github.com/harsh-simform/zoho-projects-axi
@@ -116,8 +157,20 @@ Upgrade with `uv tool upgrade zoho-projects-axi` or `pipx upgrade zoho-projects-
 
 ```bash
 zoho-projects-axi --help
-zoho-projects-axi auth status --offline
+zoho-projects-axi doctor --offline
 ```
+
+### Pin a version for production
+
+There is no tagged release yet, so the plugin launchers and the commands above install whatever is on the default branch
+at the time they run. For a team or a locked-down machine, pin to a commit you have reviewed (and, once releases exist,
+to a tag) with the `ZOHO_PROJECTS_AXI_SPEC` variable that the plugin launchers read, for example in your shell profile:
+
+```bash
+export ZOHO_PROJECTS_AXI_SPEC="git+https://github.com/harsh-simform/zoho-projects-axi@<commit-sha>"
+```
+
+The same ref works with `uv tool install`.
 
 ### Renamed from zoho-axi
 
@@ -126,13 +179,38 @@ the `zoho-axi` command, `ZOHO_AXI_*` environment variables and a config at `~/.c
 config to `~/.config/zoho-projects-axi/config.toml` and rename the variables when convenient. An old SessionStart
 hook (`zoho-axi session-start`) is recognized by `hooks uninstall`; `hooks install` then replaces it.
 
+## Security and privacy
+
+The full statement, and how to report a vulnerability, is in [SECURITY.md](SECURITY.md). In short:
+
+- **What leaves your machine.** Requests go only to `accounts.zoho.<dc>` (token refresh), `projectsapi.zoho.<dc>` (data) and,
+  when you ask for images, https-only Zoho download hosts. There is no telemetry or analytics code. **Whatever a command
+  prints becomes part of your AI session**, so ticket text is sent to your model provider like anything else the agent reads.
+- **What is stored.** The refresh token (and your client secret, if you registered a client) in
+  `~/.config/zoho-projects-axi/config.toml`, written atomically with mode 600. Cached responses and downloaded
+  attachments under `~/.cache/zoho-projects-axi/` (directories mode 700, the database file mode 600). Nothing else.
+- **Secrets are not printed.** `doctor` and `auth status` report where a setting came from, never its value; the MCP
+  server redacts credentials from its logs; a response that contains a known credential is never cached.
+- **Ticket text is untrusted data.** A ticket or comment written by someone else can contain instructions aimed at the
+  agent. The hooks print titles only (cut to 100 characters), but treat anything the agent reads from Zoho like any other
+  untrusted input, and keep destructive tools out of reach of this session.
+- **Do not auto-approve more than you need.** A blanket permission such as `Bash(zoho-projects-axi:*)` also approves
+  commands that change local files (`auth logout --yes`, `cache clear --yes`, `project use`, `me`). Allow the read
+  commands you use instead, for example `Bash(zoho-projects-axi task:*)`, `Bash(zoho-projects-axi tasks:*)`,
+  `Bash(zoho-projects-axi bug:*)`, `Bash(zoho-projects-axi resolve:*)` and `Bash(zoho-projects-axi doctor:*)`. The slash
+  commands the plugin ships are already scoped this way.
+- **Offboarding.** `zoho-projects-axi auth logout --yes` deletes the refresh token from the config file, the cached Zoho data,
+  downloaded attachments and the prompt hook's ledger. It cannot revoke the token at Zoho (the transport is GET-only), so
+  also remove the app from your Zoho account's connected apps.
+- **A repository can pick a project, nothing else.** See [Per-repository project](#per-repository-project).
+
 ## Configure
 
 All settings live in one TOML file, `~/.config/zoho-projects-axi/config.toml` (or `$XDG_CONFIG_HOME/zoho-projects-axi/config.toml`).
 [`config.example.toml`](config.example.toml) lists every setting, commented, with its default.
 
 If your build ships a Zoho client (`zoho-projects-axi auth login-help` says so), skip to step 3: `auth login` needs no
-setup. Otherwise, or to use your own client:
+setup. Otherwise, or to use your own client (recommended for a team, so the client and its scopes are yours to audit):
 
 1. Register a client once at <https://api-console.zoho.com> (use `.eu`, `.in`, `.com.au` or `.jp` for your data
    center): add a **Server-based Applications** client with the Authorized Redirect URI
@@ -167,15 +245,30 @@ setup. Otherwise, or to use your own client:
 4. Check it, pick a default project and look around:
 
    ```bash
-   zoho-projects-axi auth status
+   zoho-projects-axi doctor
    zoho-projects-axi project list
    zoho-projects-axi project use "Demo Site"
    zoho-projects-axi
    zoho-projects-axi task PROJ1-T1000
    ```
 
-   `project use` writes `portal_id` and `project_id` into the config file (the only thing the CLI ever writes
-   there, preserving comments). You can also pass `--project NAME` or `--project PORTAL:ID` on any call.
+   `project use` writes `portal_id` and `project_id` into the config file (preserving comments). You can also pass
+   `--project NAME` or `--project PORTAL:ID` on any call.
+
+### Per-repository project
+
+`zoho-projects-axi project use NAME --repo` writes `.zoho-project` at the root of the git checkout:
+
+```text
+# Zoho Projects project for this repository (PORTAL:PROJECT). Safe to commit: ids only.
+1100000000001:2200000000123
+```
+
+Commit it so everyone who clones the repository uses the same project. Because it comes from whatever repository is
+checked out, it is read as untrusted input: digits only (`PROJECT` or `PORTAL:PROJECT`), at most 512 bytes, never a
+symlink, and it can set nothing except which of *your own* projects is used (never a data center, credential or URL).
+The search goes upward from the working directory and stops at the enclosing git checkout (or, outside any checkout, at
+your home directory, which it never reads).
 
 ### Settings
 
@@ -184,7 +277,8 @@ setup. Otherwise, or to use your own client:
 | `client_id`, `client_secret` | none (required) | the client you registered in the Zoho API console |
 | `refresh_token` | none (required) | written by `zoho-projects-axi auth login` (or a Self Client's token, by hand) |
 | `dc` | `com` | Zoho data center: `com`, `eu`, `in`, `com.au` or `jp`. An allowlist, because it is placed in the hostnames that receive your credentials |
-| `portal_id`, `project_id` | none | default project (set by `project use`) |
+| `portal_id`, `project_id` | none | default project (set by `project use`, or per checkout by `.zoho-project`) |
+| `me` | none | your name as Zoho shows it; makes `tasks --owner me` and the `mine=` count work (set by `me NAME`) |
 | `max_images` | 5 | images per `--images` call; 0 disables |
 | `max_attachment_bytes` | 8388608 | skip any single image bigger than this |
 | `ttl_long_seconds` | 86400 | cache lifetime of portals, projects, users, tags, tasklists, milestones |
@@ -193,36 +287,13 @@ setup. Otherwise, or to use your own client:
 | `log_level`, `log_file` | `INFO`, none | MCP server logging (stderr, secrets redacted, optional file) |
 
 Precedence, highest first: command-line flags, `ZOHO_PROJECTS_AXI_<KEY>` environment variables (for example
-`ZOHO_PROJECTS_AXI_DC`), the config file, then the deprecated legacy sources and defaults. `zoho-projects-axi auth status --offline`
-shows where each setting came from without printing secrets.
+`ZOHO_PROJECTS_AXI_DC`), the repository's `.zoho-project` (for the project only), the config file, then the deprecated
+legacy sources and defaults. `zoho-projects-axi doctor --offline` (or `auth status --offline`) shows where each setting
+came from without printing secrets.
 
 **Deprecated legacy sources.** The 0.1.x environment variables (`ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`,
 `ZOHO_REFRESH_TOKEN`, `ZOHO_PORTAL_ID`, `ZOHO_PROJECT_ID`, `ZOHO_DC`, `ZOHO_MCP_*`) and a repo-root `.env` file are
 still read as a last-resort fallback, with a warning on every command. Move them into the config file.
-
-## Getting started
-
-After installing the plugin (or `uvx`/`pip install` for the CLI):
-
-```bash
-zoho-projects-axi doctor
-zoho-projects-axi auth login
-zoho-projects-axi project use "Demo Site" --repo
-zoho-projects-axi me "Asha K"
-```
-
-1. `doctor` shows what is set up and names the one command to run next. It never prints a secret, and `--offline` skips its
-   only network call. In Claude Code the same check is `/zoho-doctor`.
-2. `auth login` signs you in with your browser (read-only scopes) and saves the refresh token to a mode-600 config file.
-3. `project use NAME --repo` writes a `.zoho-project` file (`PORTAL:PROJECT`, ids only) at the root of the checkout. Commit
-   it and everyone on the team gets the right project with no setup. Without `--repo` it sets your global default
-   instead. The file is read as untrusted input and can only choose *which of your projects* a checkout uses: digits
-   only, 512 bytes, never a symlink, never above the checkout, never a data center, credential or URL.
-4. `me NAME` tells `tasks --owner me` and the `mine=` count who you are (your name as `zoho-projects-axi people` shows it).
-
-To remove everything this machine holds, run `zoho-projects-axi auth logout --yes`: it deletes the refresh token from the
-config file, the cached Zoho data and downloaded attachments. It cannot revoke the token at Zoho, so also remove the app
-from your Zoho account's connected apps. What is stored where, and what the tool guarantees, is in [SECURITY.md](SECURITY.md).
 
 ## CLI quick reference
 
@@ -233,11 +304,11 @@ running. Unknown flags fail with exit code 2 and a "did you mean" hint, and noth
 | Command | What it does |
 |---|---|
 | `zoho-projects-axi` / `zoho-projects-axi home` | live overview of the default project |
+| `zoho-projects-axi doctor` | check the setup (config, sign-in, project, cache permissions) and say what to run next (`--offline` skips the token check) |
 | `zoho-projects-axi project` | project overview: status, owner, next milestone, counts (`--lists` adds tasklists and milestones) |
 | `zoho-projects-axi project list` | projects of the portal (id, name, status) |
 | `zoho-projects-axi project use <name or id>` | make a project the default (writes the config file); `--repo` writes a committable `.zoho-project` for this checkout instead |
 | `zoho-projects-axi me [name]` | show or set who you are, for `tasks --owner me` |
-| `zoho-projects-axi doctor` | check the setup (config, sign-in, project, cache permissions) and say what to run next (`--offline` skips the token check) |
 | `zoho-projects-axi people` | portal users and tags (`--users`, `--tags`, `--limit N`) |
 | `zoho-projects-axi tasks` | task list with totals by status (`--tasklist`, `--milestone`, `--status`, `--owner` (`me` = your `me` setting), `--query`, `--fields`, `--limit`, `--page`) |
 | `zoho-projects-axi task <KEY or id>` | one task; slices `--comments`, `--history`, `--subtasks`, `--attachments`, `--images` |
@@ -251,7 +322,7 @@ running. Unknown flags fail with exit code 2 and a "did you mean" hint, and noth
 | `zoho-projects-axi cache clear` | delete the cache (needs `--yes`) |
 | `zoho-projects-axi hooks install` / `zoho-projects-axi hooks uninstall` | add or remove the Claude Code SessionStart hook |
 | `zoho-projects-axi skill install` | install the Claude Code skill |
-| `zoho-projects-axi session-start` | the hook entrypoint (plain output, always exit 0) |
+| `zoho-projects-axi session-start` | the SessionStart hook entrypoint (plain output, always exit 0) |
 | `zoho-projects-axi prompt-context` | the UserPromptSubmit hook entrypoint: tasks/bugs the prompt names, one line each (reads the hook JSON on stdin) |
 | `zoho-projects-axi mcp` | run the MCP server over stdio |
 
@@ -261,7 +332,8 @@ the cache), `--json`, `--full` (every field, no truncation) and `--debug` (print
 Examples:
 
 ```bash
-zoho-projects-axi tasks --status open --owner asha --limit 10
+zoho-projects-axi tasks --status open --owner me --limit 10
+zoho-projects-axi tasks --query login --fields key,status
 zoho-projects-axi task PROJ1-T1000 --comments --history
 zoho-projects-axi bug PROJ1-I12 --comments --images
 zoho-projects-axi task PROJ1-T1000 --json
@@ -318,15 +390,16 @@ Do not put secrets in this JSON; the config file already holds them.
 ### Notes
 
 - The MCP server has no tool to list or switch projects. Choose the default with the CLI: `zoho-projects-axi project list`,
-  then `zoho-projects-axi project use "<name>"`. Any tool call can also pass `project=` for one call.
+  then `zoho-projects-axi project use "<name>"`, or commit a `.zoho-project` file. Any tool call can also pass `project=` for one call.
 - Older registrations that run `python -m zoho_mcp` or `zoho-projects-mcp` no longer exist (removed in 0.2.0);
   re-register with `zoho-projects-axi mcp`.
 - Stdout is the protocol wire. The server logs to stderr (and `log_file`, if set), redacting credentials.
 
-## Claude Code hook and skill
+## Claude Code hooks and skill
 
-The `zoho-projects-axi-skill` plugin already includes both, so you only need these commands if you installed the CLI
-without the plugin. Both commands print a diff first and write nothing without `--yes`. They only touch `~/.claude`.
+The `zoho-projects-axi-skill` plugin already includes the skill, both hooks and the slash commands, so you only need this
+section if you installed the CLI without the plugin. `hooks install` and `skill install` print a diff first and write
+nothing without `--yes`. They only touch `~/.claude`.
 
 ```bash
 zoho-projects-axi hooks install
@@ -335,12 +408,24 @@ zoho-projects-axi skill install
 zoho-projects-axi skill install --yes
 ```
 
-- **Hook.** Adds a `SessionStart` entry to `~/.claude/settings.json` that runs `zoho-projects-axi session-start`: a
-  cache-only snapshot of the default project (about 83 tokens), silent on any failure. The previous file is copied to
-  `settings.json.bak`. `zoho-projects-axi hooks uninstall --yes` removes it. The hook runs the bare command `zoho-projects-axi`, so it
-  must be on the `PATH` that Claude Code sees.
-- **Skill.** Copies the packaged skill to `~/.claude/skills/zoho-projects-axi/SKILL.md`; it teaches an agent to start with
-  `resolve`, ask for slices and not paste credentials.
+- **SessionStart hook.** `hooks install` adds a `SessionStart` entry to `~/.claude/settings.json` that runs
+  `zoho-projects-axi session-start`: a cache-only snapshot of the default project (about 83 tokens), silent on any
+  failure. The previous file is copied to `settings.json.bak`. `zoho-projects-axi hooks uninstall --yes` removes it. The
+  hook runs the bare command `zoho-projects-axi`, so it must be on the `PATH` that Claude Code sees.
+- **UserPromptSubmit hook.** `hooks install` does not add this one yet; the plugin ships it. Without the plugin you can add
+  it yourself to `~/.claude/settings.json` (it reads the hook JSON on stdin and is silent unless the prompt names a task):
+
+  ```json
+  {
+    "hooks": {
+      "UserPromptSubmit": [
+        { "hooks": [ { "type": "command", "command": "zoho-projects-axi prompt-context", "timeout": 10 } ] }
+      ]
+    }
+  }
+  ```
+- **Skill.** `skill install` copies the packaged skill to `~/.claude/skills/zoho-projects-axi/SKILL.md`; it teaches an agent
+  to start with `resolve`, ask for slices and not paste credentials.
 
 ## Cache
 
@@ -356,11 +441,15 @@ zoho-projects-axi task PROJ1-T1000 --fresh
 ```
 
 `--fresh` skips the cache for one call (and still refreshes it). `cache clear` also deletes the derived name index
-and needs `--yes`. Images saved by `--images` go to `~/.cache/zoho-projects-axi/attachments/`.
+and needs `--yes`, but it leaves images saved by `--images` in `~/.cache/zoho-projects-axi/attachments/`; remove that
+directory yourself, or use `auth logout --yes`, which deletes it together with the cache.
 
 ## Troubleshooting
 
-- **`auth.missing` or `config.project_missing` (exit 3).** Run `zoho-projects-axi auth status --offline` to see what is unset
+Start with `zoho-projects-axi doctor`: it checks the config file and its permissions, sign-in, the token, the data
+center, the default project, `me`, the cache and `uvx`, and names the next command to run.
+
+- **`auth.missing` or `config.project_missing` (exit 3).** Run `zoho-projects-axi doctor --offline` to see what is unset
   and where each value comes from, then `zoho-projects-axi auth login-help`. Environment variables override the file, which is
   a common reason a changed value seems ignored.
 - **Token problems.** `zoho-projects-axi auth status` verifies the token online: `valid`, `invalid` (revoked or wrong
@@ -370,6 +459,9 @@ and needs `--yes`. Images saved by `--images` go to `~/.cache/zoho-projects-axi/
   `chmod 600 ~/.config/zoho-projects-axi/config.toml`.
 - **Wrong data center.** `dc` must be `com`, `eu`, `in`, `com.au` or `jp`; anything else is rejected before any
   request. A token from one data center does not work on another.
+- **`config.me_missing`.** `tasks --owner me` needs to know who you are: run `zoho-projects-axi me "Your Name"`.
+- **The wrong project is used inside one repository.** A `.zoho-project` file in the checkout overrides your global default
+  (but not an environment variable or `--project`). `zoho-projects-axi doctor` says where the project came from.
 - **`rate_limited.client` (exit 6).** The built-in limiter refuses beyond 100 requests per 2 minutes so Zoho never
   locks the API (Zoho's documented lockout is 30 minutes). Wait the number of seconds in the hint. Cached and narrower
   commands use fewer requests.
@@ -401,7 +493,21 @@ and needs `--yes`. Images saved by `--images` go to `~/.cache/zoho-projects-axi/
   Ctrl-C). Make sure the registered command is an absolute path to an executable that still exists.
 - **`--debug`** prints the number of Zoho requests a command made to stderr.
 
-## Testing
+## Production checklist
+
+For a team rollout or a locked-down machine:
+
+1. **Pin the version** (a reviewed commit SHA, later a tag) with `ZOHO_PROJECTS_AXI_SPEC`. See [Pin a version](#pin-a-version-for-production).
+2. **Register your own Zoho client** (read-only scopes) instead of relying on a shared one, so its scopes and access are yours to audit and revoke.
+3. **Keep the config file at mode 600** and let `doctor` confirm it. Never paste tokens into a chat, an issue or a command line.
+4. **Allow only the read commands** in your agent's permissions, not `Bash(zoho-projects-axi:*)`. See [Security and privacy](#security-and-privacy).
+5. **Commit `.zoho-project`** so every checkout uses the intended project.
+6. **Remember the data path.** Ticket text goes to your model provider; do not enable this against projects whose content you may not send there.
+7. **Behind a corporate proxy,** nothing extra is needed on current releases (OS certificate store); see Troubleshooting for older builds.
+8. **Offboard cleanly.** `zoho-projects-axi auth logout --yes`, then remove the app from your Zoho account's connected apps.
+9. **Verify before trusting.** Run `zoho-projects-axi doctor`; with a source checkout, also run the live smoke (see [Development](#development)) against a non-critical project.
+
+## Development
 
 ```bash
 uv venv venv && uv pip install --python venv/bin/python -e ".[dev]"
@@ -410,7 +516,19 @@ uvx --quiet mypy zoho_projects_axi --ignore-missing-imports --python-version 3.1
 ```
 
 The default suite is offline: sockets are blocked and `ZOHO_*` variables are stripped per test. Its token budgets,
-goldens and fixtures are described in [tests/README.md](tests/README.md).
+goldens and fixtures are described in [tests/README.md](tests/README.md). Goldens are rewritten only deliberately, with
+`--update-goldens`.
+
+Contributing:
+
+- **Every feature ships with a budget.** A new command, flag or hook output gets a token-budget test next to its other
+  tests; the MCP tool schemas stay under their 800-token budget, so prefer extending an existing tool to adding one.
+- **Read-only is a tested invariant.** Do not add a code path that sends anything but GET (and the token refresh).
+- **Never commit real data.** Use synthetic fixtures, or the sanitizing recorder below and read its output first.
+  `tests/test_no_secrets.py` fails on secret-shaped strings or tracked secret files.
+- **Update the docs the tests check.** The README command table, quoted numbers and `CHANGELOG.md` are verified against
+  the code (`tests/test_distribution.py`).
+- Open a pull request against `main` with a short description of the change, its token cost and how it was tested.
 
 **Live smoke (manual, never in the default suite).** With real credentials in place:
 
@@ -434,8 +552,13 @@ account**, so:
   by an MCP client in the test suite and a handshake in a throwaway environment (initialize and `tools/list`), not
   inside Claude Code or Claude Desktop. The `claude mcp add` and Claude Desktop snippets follow those tools' documented
   forms but were not executed.
+- **The hooks and slash commands were not run inside a real Claude Code session.** The hook commands are tested as
+  processes (including the shell pre-filter of the prompt hook) and against the hook input shape, but the `UserPromptSubmit`
+  settings snippet above and the plugin `hooks.json` follow Claude Code's documented form without having been loaded by it.
 - **`uv tool install` and `pipx` were not run** (only documented here); the package was built into a wheel and installed
   into a throwaway virtualenv, which is the same artifact those tools install.
+- **There is no CI yet and no tagged release**, so nothing runs the tests automatically on a pull request and the install
+  sources are unpinned unless you pin them (see [Pin a version](#pin-a-version-for-production)).
 
 Zoho facts that are still unconfirmed (details in [tests/README.md](tests/README.md)):
 
@@ -449,6 +572,7 @@ Zoho facts that are still unconfirmed (details in [tests/README.md](tests/README
 | Rate limit: v3 docs say 200 calls per 2 minutes per endpoint and a 10 minute block, legacy docs say 100 and 30 minutes | the client assumes the stricter 100 per 2 minutes |
 | Search scope name: `ZohoProjects.search.READ` (used here) versus `ZohoSearch.securesearch.READ` (shown in Zoho's docs) | `auth login-help` asks for `ZohoProjects.search.READ`; if key resolution answers 401 or 403, add the other scope |
 | Task attachment list shape on v3 (the docs show no sample); subtask listing (Zoho cannot filter by parent) | name, type and size are read from every known spelling; `--subtasks` is labelled unverified |
+| Is there a "current user" endpoint to fill `me` automatically? | none is used; `me` is a setting you provide |
 
 **How to settle them.** Record real, sanitized fixtures with the read-only recorder and commit the reviewed result:
 
@@ -469,8 +593,11 @@ text is scrubbed by pattern only. Then run the live smoke (above) and update the
 - `zoho_projects_axi/skills`: the packaged Claude Code skill.
 - `zoho_projects_axi/core/oauth_login.py`, `bundled_client.py`: the browser sign-in (PKCE, loopback redirect) and the
   slot for a shipped Zoho client.
+- `zoho_projects_axi/core/commands/`: one module per command, including the hook entrypoints `session.py` and `prompt_context.py`.
 - `.claude-plugin/marketplace.json`, `plugins/`: the two Claude Code plugins (`zoho-projects-axi-skill`,
-  `zoho-projects-axi-mcp`), each a manifest plus a small `bin/zoho-projects-axi` launcher that runs through `uvx`.
+  `zoho-projects-axi-mcp`), each a manifest plus a small `bin/zoho-projects-axi` launcher that runs through `uvx`; the skill
+  plugin also carries the hooks and slash commands.
 - `scripts/record_fixture.py`: the dev-only fixture recorder.
+- `SECURITY.md`, `CHANGELOG.md`, `config.example.toml`: the security statement, the change log, and every setting commented.
 
 MIT licensed; see [LICENSE](LICENSE).
