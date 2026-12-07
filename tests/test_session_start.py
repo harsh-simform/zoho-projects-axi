@@ -149,16 +149,21 @@ def assert_silent(result):
     assert (code, out, err) == (0, "", "")
 
 
-def test_unconfigured_is_silent(tmp_path):
+def test_unconfigured_says_what_to_run_in_one_short_line_and_makes_no_request(tmp_path):
     w = World(tmp_path, configured=False)
     w.env = {k: v for k, v in w.env.items() if k not in CREDS}
-    assert_silent(hook(w))
+    code, out, err = hook(w)
+    assert (code, err) == (0, "")
+    assert out == "status: setup needed\nnote: not signed in to Zoho; run `zoho-projects-axi auth login-help`\n"
+    assert_token_budget(out, 40, label="hook setup notice")
     assert w.last_replay.calls == []
 
 
-def test_credentials_without_a_default_project_is_silent(tmp_path):
+def test_credentials_without_a_default_project_says_so_and_makes_no_request(tmp_path):
     w = World(tmp_path, configured=False)
-    assert_silent(hook(w))
+    code, out, err = hook(w)
+    assert (code, err) == (0, "")
+    assert out == "status: setup needed\nnote: no default project; run `zoho-projects-axi project use NAME`\n"
     assert w.last_replay.calls == []
 
 

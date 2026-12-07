@@ -74,7 +74,7 @@ def test_tool_arguments_mirror_the_cli_flags(tmp_path):
     common = {"project", "fresh", "full", "format"}  # --json is `format`; --debug stays CLI-only
     assert props["task"] == common | {"ref", "comments", "history", "subtasks", "attachments", "images"}
     assert props["bug"] == common | {"ref", "comments", "attachments", "images", "task"}
-    assert props["tasks"] == common | {"tasklist", "milestone", "status", "owner", "limit", "page"}
+    assert props["tasks"] == common | {"tasklist", "milestone", "status", "owner", "query", "fields", "limit", "page"}
     assert props["people"] == common | {"users", "tags", "limit"}
     assert props["project"] == common | {"lists"}
     assert props["resolve"] == common | {"text", "check"}

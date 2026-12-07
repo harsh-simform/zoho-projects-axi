@@ -58,6 +58,9 @@ def home(ctx: Context) -> Result:
         soon = [row for due, row in dated if today.isoformat() <= due <= soon_until]
         counts = {"open_tasks": f"{len(open_tasks)}+" if page.has_more is True else len(open_tasks),
                   "overdue": len(overdue), "due_soon": len(soon)}
+        if ctx.settings.me:  # "what is on my plate" is the commonest question: one number answers its first half
+            me = ctx.settings.me.casefold().strip()
+            counts["mine"] = sum(1 for t in open_tasks if any(me in n.casefold() for n in _shape.owner_names(t)))
         counts.update(_shape.tally([_shape.status_name(t) for t in open_tasks]))
         due_rows = [*overdue, *soon][:DUE_ROWS]
         payload["due"] = due_rows

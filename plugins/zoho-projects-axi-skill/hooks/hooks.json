@@ -10,6 +10,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "in=$(cat); printf '%s' \"$in\" | grep -qiE '[a-z]{1,8}[0-9]{1,3}-[tbi][0-9]{1,9}|zoho\\.' && printf '%s' \"$in\" | \"${CLAUDE_PLUGIN_ROOT}\"/bin/zoho-projects-axi prompt-context 2>/dev/null; true",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

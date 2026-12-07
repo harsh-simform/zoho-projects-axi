@@ -26,7 +26,7 @@ read the numbers as regression guards and relative sizes, not billing figures.
 
 | What | Measured (tokens) | Budget enforced | Source |
 |---|---|---|---|
-| Tool schemas, the 6 MCP tools together | 651 (2,601 chars) | 800 | `tests/test_mcp_server.py` |
+| Tool schemas, the 6 MCP tools together | 664 (2,654 chars) | 800 | `tests/test_mcp_server.py` |
 | Tool schemas, the 15 tools of 0.1.x (for comparison) | 1,421 (5,686 chars) | none | recorded in `tests/test_mcp_server.py` |
 | `task` default view (largest synthetic task: 6k-char description, 30 comments) | 439 | 600 | `tests/test_cmd_task.py` |
 | `task --comments` (30 comments) | 721 | 900 | `tests/test_cmd_task.py` |
@@ -35,6 +35,8 @@ read the numbers as regression guards and relative sizes, not billing figures.
 | `tasks` list, 20 rows | 314 | 500 | `tests/test_cmd_fixtures.py` |
 | `home` / `project` overview | 75 / 74 | 300 / 400 | `tests/test_cmd_fixtures.py` |
 | SessionStart hook output | 83 | 150 | `tests/test_session_start.py` |
+| UserPromptSubmit hook, prompt names 1 task / 3 tasks (nothing named: 0) | 37 / 64 | 60 / 130 | `tests/test_prompt_context.py` |
+| SessionStart setup notice (credentials or default project missing) | about 25 | 40 | `tests/test_session_start.py` |
 | `--help` of one command (recorded for `task`: 180, `bug`: 166) | 166 to 180 | 250 per command | `tests/test_cmd_task.py`, `tests/test_cmd_bug.py` |
 
 Run the suite to see every measured/allowed pair (`venv/bin/python -m pytest tests -q` prints a "token budgets"
@@ -57,9 +59,21 @@ is nothing else to install. Once you are signed in (below), Zoho opens in your b
 /plugin install zoho-projects-axi-skill@zoho-projects-axi
 ```
 
-Claude gets the `zoho-projects-axi` command on its Bash PATH, a skill that teaches it `resolve` and slices, and a
-SessionStart hook with a cache-only project snapshot (about 83 tokens). Nothing is loaded into the session until a
-Zoho question comes up. Tip: allow `Bash(zoho-projects-axi:*)` in your permissions to avoid prompts.
+Claude gets the `zoho-projects-axi` command on its Bash PATH, a skill that teaches it `resolve` and slices, and two
+hooks. Nothing else is loaded into the session until a Zoho question comes up. Tip: allow
+`Bash(zoho-projects-axi:*)` in your permissions to avoid prompts.
+
+- **SessionStart:** a cache-only project snapshot (about 83 tokens, plus `mine=N` when you set `me`). If sign-in or the
+  default project is missing it prints one short line saying what to run instead.
+- **UserPromptSubmit (`prompt-context`):** when your prompt names a task or bug (`PROJ1-T123`, a Zoho link) Claude starts
+  the turn already knowing its key, title, status, owner and due date: about 37 tokens for one task, never more than
+  three tasks, each shown once per session, no description. A prompt that names nothing costs 0 tokens and does not even
+  start `uvx` (a shell `grep` filters it first). Loose words like "task 5" are not treated as keys.
+- **Commands:** `/zoho-mine` (your open tasks; set `me = "Your Name"` in the config), `/zoho-start KEY` (read the task,
+  then branch `feat/KEY-slug`) and `/zoho-pr` (draft a PR from the task named in the branch). Each costs about one line
+  of description while idle.
+- **Slimmer lists:** `tasks --owner me`, `tasks --query TEXT` (key or title, current page) and `tasks --fields key,status`.
+  `hooks install` (outside the plugin) still installs only the SessionStart hook.
 
 ### Option 2: MCP server (native tools, no Bash needed)
 
@@ -199,7 +213,7 @@ running. Unknown flags fail with exit code 2 and a "did you mean" hint, and noth
 | `zoho-projects-axi project list` | projects of the portal (id, name, status) |
 | `zoho-projects-axi project use <name or id>` | make a project the default (writes the config file) |
 | `zoho-projects-axi people` | portal users and tags (`--users`, `--tags`, `--limit N`) |
-| `zoho-projects-axi tasks` | task list with totals by status (`--tasklist`, `--milestone`, `--status`, `--owner`, `--limit`, `--page`) |
+| `zoho-projects-axi tasks` | task list with totals by status (`--tasklist`, `--milestone`, `--status`, `--owner` (`me` = your `me` setting), `--query`, `--fields`, `--limit`, `--page`) |
 | `zoho-projects-axi task <KEY or id>` | one task; slices `--comments`, `--history`, `--subtasks`, `--attachments`, `--images` |
 | `zoho-projects-axi bug <KEY or id>` | one bug; slices `--comments`, `--attachments`, `--images`, `--task` (linked task) |
 | `zoho-projects-axi resolve <text or ->` | find task/bug keys, ids and Zoho links in free text, offline; `--check` confirms them |
@@ -211,6 +225,7 @@ running. Unknown flags fail with exit code 2 and a "did you mean" hint, and noth
 | `zoho-projects-axi hooks install` / `zoho-projects-axi hooks uninstall` | add or remove the Claude Code SessionStart hook |
 | `zoho-projects-axi skill install` | install the Claude Code skill |
 | `zoho-projects-axi session-start` | the hook entrypoint (plain output, always exit 0) |
+| `zoho-projects-axi prompt-context` | the UserPromptSubmit hook entrypoint: tasks/bugs the prompt names, one line each (reads the hook JSON on stdin) |
 | `zoho-projects-axi mcp` | run the MCP server over stdio |
 
 Global flags, accepted before or after the command: `--project P` (`PROJECT` or `PORTAL:PROJECT`), `--fresh` (bypass

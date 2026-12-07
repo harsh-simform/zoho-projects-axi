@@ -12,6 +12,22 @@
   warning; an old `zoho-axi session-start` hook is still recognized by `hooks install` / `hooks uninstall`.
   Entries below this one name the commands as they were called at the time.
 
+### Added: token-lean context features
+
+Every item has a budget test (`tests/test_prompt_context.py`, `tests/test_cmd_tasks.py`, `tests/test_session_start.py`).
+
+- **`prompt-context`, a UserPromptSubmit hook** (in the skill plugin's `hooks.json`): a prompt that names a task or bug by
+  full key or Zoho link gets one line per item (key, title, status, owner, due; no description) added to the turn. 37
+  tokens for one task, at most three per prompt, each once per session (ledger under the cache directory), 0 tokens and no
+  `uvx` start for a prompt that names nothing. Loose forms ("task 5", "T5") are ignored.
+- **`tasks --owner me`**, from the new `me` setting (`me = "Your Name"`, or `ZOHO_PROJECTS_AXI_ME`); `home` and the
+  SessionStart snapshot gain `mine=N` when it is set.
+- **`tasks --query TEXT`** (key or title, on the fetched page) and **`tasks --fields key,status`** (column projection;
+  a `key,status` list is under 70% of the default size).
+- **Slash commands** `/zoho-mine`, `/zoho-start KEY`, `/zoho-pr` in the skill plugin.
+- SessionStart now prints one short setup line (instead of nothing) when credentials or the default project are missing.
+- MCP tool schemas grew from 651 to 664 estimated tokens (the `query` and `fields` arguments); the budget is still 800.
+
 ### Added
 
 - **Two Claude Code plugins in one marketplace** (`/plugin marketplace add harsh-simform/zoho-projects-axi`):

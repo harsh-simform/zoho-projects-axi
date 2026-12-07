@@ -92,6 +92,8 @@ SCHEMAS: dict[str, Schema] = {s.name: s for s in (
     Schema("skill", "skills", list_fields=("text",), detail_fields=("file", "change", "status", "backup"),
            sections={"diff": "diff_line"}, plain_sections=("diff",)),
     Schema("diff_line", "diff_lines", list_fields=("text",), verbatim=True),
+    # `prompt-context` (the UserPromptSubmit hook): the tasks/bugs a prompt names, one line each.
+    Schema("mention", "mentioned", list_fields=("key", "title", "status", "owner", "due")),
     Schema("session", "sessions", list_fields=("project",), detail_fields=("project", "name", "status", "note")),
 )}
 

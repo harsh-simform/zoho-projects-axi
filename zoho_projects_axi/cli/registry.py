@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..core.commands import auth, bug, cache, home, hooks, people, project, resolve, serve, session, skill, task, tasks
+from ..core.commands import auth, bug, cache, home, hooks, people, project, prompt_context, resolve, serve, session, skill, task, tasks
 from ..core.commands.base import Command
 
 
@@ -84,11 +84,13 @@ REGISTRY: tuple[Spec, ...] = (
              Flag("--tasklist", "only this tasklist (id or name)", metavar="ID|NAME"),
              Flag("--milestone", "only this milestone (id or name)", metavar="ID|NAME"),
              Flag("--status", "only this status (a name, or open / closed)", metavar="S"),
-             Flag("--owner", "only tasks whose owner name contains NAME", metavar="NAME"),
+             Flag("--owner", "only tasks whose owner name contains NAME (`me` = the `me` setting)", metavar="NAME"),
+             Flag("--query", "only tasks whose key or title contains TEXT (this page only)", metavar="TEXT"),
+             Flag("--fields", "columns to show: key,title,status,owner,due", metavar="LIST"),
              Flag("--limit", "rows to show (default 20)", metavar="N"),
              Flag("--page", "Zoho page of 100 tasks (default 1)", metavar="N"),
          ),
-         examples=("zoho-projects-axi tasks --status open --owner asha", "zoho-projects-axi tasks --tasklist Auth --limit 50")),
+         examples=("zoho-projects-axi tasks --status open --owner me", "zoho-projects-axi tasks --query login --fields key,status")),
     Spec("task", "one task: status, owner, counts; add slices for comments, history, subtasks, attachments", task.task,
          args=(Arg("ref", "task key (PROJ1-T1000) or numeric id"),),
          flags=(Flag("--comments", "show the last 3 comments (--full: all)"),
@@ -117,6 +119,10 @@ REGISTRY: tuple[Spec, ...] = (
     Spec("session-start", "Claude Code SessionStart hook: project snapshot from the cache; silent on any failure",
          session.session_start, hook=True,
          examples=("zoho-projects-axi session-start", "zoho-projects-axi hooks install")),
+    Spec("prompt-context", "Claude Code UserPromptSubmit hook: tasks/bugs the prompt names, one line each",
+         prompt_context.prompt_context, hook=True, stdin=True,
+         examples=("echo '{\"prompt\": \"look at PROJ1-T5\"}' | zoho-projects-axi prompt-context",
+                   "zoho-projects-axi hooks install")),
     Spec("hooks install", "add the SessionStart hook to ~/.claude/settings.json (shows the diff; --yes applies)",
          hooks.install, flags=(Flag("--yes", "apply the change (without it nothing is written)"),),
          examples=("zoho-projects-axi hooks install", "zoho-projects-axi hooks install --yes")),

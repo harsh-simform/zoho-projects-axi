@@ -74,7 +74,7 @@ def _document(result: Result, mode: str, full: bool) -> dict:
     else:
         if result.counts:
             doc["counts"] = dict(result.counts)
-        doc[schema.plural] = shaper.rows(payload, schema)
+        doc[schema.plural] = shaper.rows(payload, schema, result.columns)
     if result.truncations:
         doc["truncated"] = [_format_truncation(t, mode) for t in result.truncations]
     if result.warnings:
@@ -116,11 +116,11 @@ class _Shaper:
         self.full = full
         self.detail_limit = detail_limit
 
-    def rows(self, rows: list, schema: Schema) -> list[dict]:
+    def rows(self, rows: list, schema: Schema, columns: tuple[str, ...] | None = None) -> list[dict]:
         if self.full:  # every field any row has, in first-seen order, so the rows stay tabular
             names = list(dict.fromkeys(name for row in rows for name in row))
         else:
-            names = list(schema.list_fields)
+            names = list(columns or schema.list_fields)
         return [{n: self._text(row.get(n), ROW_TEXT_LIMIT, collapse=not schema.verbatim, verbatim=schema.verbatim)
                  for n in names} for row in rows]
 

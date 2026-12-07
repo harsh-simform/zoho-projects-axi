@@ -7,7 +7,8 @@ fresh here for `HOOK_MAX_AGE_SECONDS` (much longer than the task TTL `home` uses
 and only an older or missing entry costs a request, and only when credentials exist. It reuses `home`'s
 own requests, so the hook and `zoho-projects-axi` share cache entries.
 
-Whenever there is nothing good to say it raises `Silent`; the CLI front-end (cli/main.py) turns that, and
+An incomplete setup (no credentials, no default project) prints one short line saying what to run, so a plugin that
+silently does nothing does not look broken-by-design. Whenever there is nothing else good to say it raises `Silent`; the CLI front-end (cli/main.py) turns that, and
 every other exception, into empty output and exit 0. A hook must never break a session.
 """
 from __future__ import annotations
@@ -29,10 +30,14 @@ class Silent(Exception):
 
 def session_start(ctx: Context) -> Result:
     settings = ctx.settings
-    if auth_status(settings, online=False)["credentials"] != "complete":
-        raise Silent("credentials missing")
+    credentials = auth_status(settings, online=False)["credentials"]
+    if credentials != "complete":
+        todo = ("zoho-projects-axi auth login" if credentials == "missing: refresh_token"
+                else "zoho-projects-axi auth login-help")
+        return Result("session", {"status": "setup needed", "note": f"not signed in to Zoho; run `{todo}`"})
     if not (settings.portal_id and settings.project_id):
-        raise Silent("no default project")
+        return Result("session", {"status": "setup needed",
+                                  "note": "no default project; run `zoho-projects-axi project use NAME`"})
     # Serve the cache for the hook's own max age (never shorter than the user's configured TTLs).
     ctx.settings = dataclasses.replace(
         settings,
