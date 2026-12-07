@@ -9,6 +9,13 @@ __pycache__/
 .env.*
 *.secrets
 secrets.json
+config.toml
+*.pem
+*.key
+*.p12
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 build/
 dist/
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..core.commands import auth, bug, cache, home, hooks, people, project, prompt_context, resolve, serve, session, skill, task, tasks
+from ..core.commands import auth, bug, cache, doctor, home, hooks, me, people, project, prompt_context, resolve, serve, session, skill, task, tasks
 from ..core.commands.base import Command
 
 
@@ -62,6 +62,9 @@ REGISTRY: tuple[Spec, ...] = (
          flags=(Flag("--port", "local port for the redirect (default 8765)", metavar="N"),
                 Flag("--no-browser", "only print the sign-in URL, do not open a browser")),
          examples=("zoho-projects-axi auth login", "zoho-projects-axi auth login --no-browser --port 9000")),
+    Spec("auth logout", "remove the refresh token from the config file and delete cached Zoho data (needs --yes)",
+         auth.logout, flags=(Flag("--yes", "confirm (this command never prompts)"),),
+         examples=("zoho-projects-axi auth logout --yes", "zoho-projects-axi auth logout")),
     Spec("auth login-help", "one-time Zoho client registration that `auth login` needs, step by step", auth.login_steps,
          examples=("zoho-projects-axi auth login-help", "zoho-projects-axi auth login-help --json")),
     Spec("project", "overview of the project: status, owner, next milestone, counts", project.overview,
@@ -69,9 +72,16 @@ REGISTRY: tuple[Spec, ...] = (
          examples=("zoho-projects-axi project", "zoho-projects-axi project --project 'Demo Site' --lists")),
     Spec("project list", "list the projects of the portal (id, name, status)", project.list_projects,
          examples=("zoho-projects-axi project list", "zoho-projects-axi project list --json")),
-    Spec("project use", "make a project the default (writes portal_id/project_id to the config file)", project.use,
-         args=(Arg("ref", "project name or id, or PORTAL:NAME"),),
-         examples=("zoho-projects-axi project use 'Demo Site'", "zoho-projects-axi project use 2200000000123")),
+    Spec("project use", "make a project the default (writes the config file; --repo: a .zoho-project file instead)",
+         project.use, args=(Arg("ref", "project name or id, or PORTAL:NAME"),),
+         flags=(Flag("--repo", "this checkout only: write .zoho-project (ids; safe to commit), leave the config alone"),),
+         examples=("zoho-projects-axi project use 'Demo Site'", "zoho-projects-axi project use 'Demo Site' --repo")),
+    Spec("me", "show or set who you are (a Zoho display name), for `tasks --owner me`", me.me,
+         args=(Arg("name", "your name as Zoho shows it", required=False),),
+         examples=("zoho-projects-axi me 'Asha K'", "zoho-projects-axi me")),
+    Spec("doctor", "check the setup (config, sign-in, project, cache) and say what to run next", doctor.doctor,
+         flags=(Flag("--offline", "skip the token check (no network)"),),
+         examples=("zoho-projects-axi doctor", "zoho-projects-axi doctor --offline")),
     Spec("people", "list the portal's users and tags (both by default)", people.people,
          flags=(
              Flag("--users", "only users"),

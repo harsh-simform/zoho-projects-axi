@@ -94,12 +94,12 @@ def test_the_prompt_hook_never_shows_as_an_error_when_the_tool_is_missing(tmp_pa
     assert done.returncode == 0 and done.stderr == ""
 
 
-@pytest.mark.parametrize("name", ["zoho-mine", "zoho-start", "zoho-pr"])
+@pytest.mark.parametrize("name", ["zoho-mine", "zoho-start", "zoho-pr", "zoho-doctor"])
 def test_the_slash_commands_are_short_and_only_allow_zoho_reads_and_a_few_git_calls(name):
     text = (SKILL / "commands" / f"{name}.md").read_text()
     front, body = text.split("---\n")[1:3]
     assert re.search(r"^description: .{5,60}$", front, re.M)  # the only part that costs tokens while idle
     allowed = re.search(r"^allowed-tools: (.*)$", front, re.M).group(1).split(", ")
-    assert allowed and all(re.fullmatch(r"Bash\((zoho-projects-axi (tasks|task)|git (status|switch|branch|log)):\*\)", a)
+    assert allowed and all(re.fullmatch(r"Bash\((zoho-projects-axi (tasks|task|doctor)|git (status|switch|branch|log)):\*\)", a)
                            for a in allowed), allowed
     assert len(body.split()) < 130  # a command body is only read when it is run, but keep it cheap

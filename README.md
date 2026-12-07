@@ -200,6 +200,30 @@ shows where each setting came from without printing secrets.
 `ZOHO_REFRESH_TOKEN`, `ZOHO_PORTAL_ID`, `ZOHO_PROJECT_ID`, `ZOHO_DC`, `ZOHO_MCP_*`) and a repo-root `.env` file are
 still read as a last-resort fallback, with a warning on every command. Move them into the config file.
 
+## Getting started
+
+After installing the plugin (or `uvx`/`pip install` for the CLI):
+
+```bash
+zoho-projects-axi doctor
+zoho-projects-axi auth login
+zoho-projects-axi project use "Demo Site" --repo
+zoho-projects-axi me "Asha K"
+```
+
+1. `doctor` shows what is set up and names the one command to run next. It never prints a secret, and `--offline` skips its
+   only network call. In Claude Code the same check is `/zoho-doctor`.
+2. `auth login` signs you in with your browser (read-only scopes) and saves the refresh token to a mode-600 config file.
+3. `project use NAME --repo` writes a `.zoho-project` file (`PORTAL:PROJECT`, ids only) at the root of the checkout. Commit
+   it and everyone on the team gets the right project with no setup. Without `--repo` it sets your global default
+   instead. The file is read as untrusted input and can only choose *which of your projects* a checkout uses: digits
+   only, 512 bytes, never a symlink, never above the checkout, never a data center, credential or URL.
+4. `me NAME` tells `tasks --owner me` and the `mine=` count who you are (your name as `zoho-projects-axi people` shows it).
+
+To remove everything this machine holds, run `zoho-projects-axi auth logout --yes`: it deletes the refresh token from the
+config file, the cached Zoho data and downloaded attachments. It cannot revoke the token at Zoho, so also remove the app
+from your Zoho account's connected apps. What is stored where, and what the tool guarantees, is in [SECURITY.md](SECURITY.md).
+
 ## CLI quick reference
 
 Output is TOON by default; add `--json` for JSON. Every answer ends with a `help[]` block of the next commands worth
@@ -211,7 +235,9 @@ running. Unknown flags fail with exit code 2 and a "did you mean" hint, and noth
 | `zoho-projects-axi` / `zoho-projects-axi home` | live overview of the default project |
 | `zoho-projects-axi project` | project overview: status, owner, next milestone, counts (`--lists` adds tasklists and milestones) |
 | `zoho-projects-axi project list` | projects of the portal (id, name, status) |
-| `zoho-projects-axi project use <name or id>` | make a project the default (writes the config file) |
+| `zoho-projects-axi project use <name or id>` | make a project the default (writes the config file); `--repo` writes a committable `.zoho-project` for this checkout instead |
+| `zoho-projects-axi me [name]` | show or set who you are, for `tasks --owner me` |
+| `zoho-projects-axi doctor` | check the setup (config, sign-in, project, cache permissions) and say what to run next (`--offline` skips the token check) |
 | `zoho-projects-axi people` | portal users and tags (`--users`, `--tags`, `--limit N`) |
 | `zoho-projects-axi tasks` | task list with totals by status (`--tasklist`, `--milestone`, `--status`, `--owner` (`me` = your `me` setting), `--query`, `--fields`, `--limit`, `--page`) |
 | `zoho-projects-axi task <KEY or id>` | one task; slices `--comments`, `--history`, `--subtasks`, `--attachments`, `--images` |
@@ -219,6 +245,7 @@ running. Unknown flags fail with exit code 2 and a "did you mean" hint, and noth
 | `zoho-projects-axi resolve <text or ->` | find task/bug keys, ids and Zoho links in free text, offline; `--check` confirms them |
 | `zoho-projects-axi auth status` | config and credential check, verifies the token with Zoho (`--offline` skips the network) |
 | `zoho-projects-axi auth login` | sign in with your browser (OAuth); saves the refresh token to the config file (`--port N`, `--no-browser`) |
+| `zoho-projects-axi auth logout` | remove the refresh token from the config file and delete cached Zoho data and downloaded attachments (needs `--yes`) |
 | `zoho-projects-axi auth login-help` | the one-time client registration steps and where the values go |
 | `zoho-projects-axi cache status` | cache size, entry counts, oldest entry |
 | `zoho-projects-axi cache clear` | delete the cache (needs `--yes`) |

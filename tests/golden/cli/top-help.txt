@@ -4,10 +4,13 @@ commands:
   home             live overview of the default project; also what bare `zoho-projects-axi` runs
   auth status      check config and credentials, and verify the token with Zoho
   auth login       sign in with your browser (OAuth) and save the refresh token to the config file
+  auth logout      remove the refresh token from the config file and delete cached Zoho data (needs --yes)
   auth login-help  one-time Zoho client registration that `auth login` needs, step by step
   project          overview of the project: status, owner, next milestone, counts
   project list     list the projects of the portal (id, name, status)
-  project use      make a project the default (writes portal_id/project_id to the config file)
+  project use      make a project the default (writes the config file; --repo: a .zoho-project file instead)
+  me               show or set who you are (a Zoho display name), for `tasks --owner me`
+  doctor           check the setup (config, sign-in, project, cache) and say what to run next
   people           list the portal's users and tags (both by default)
   tasks            list tasks: key, title, status, owner, with totals by status
   task             one task: status, owner, counts; add slices for comments, history, subtasks, attachments

@@ -9,7 +9,7 @@ from support.safe_home import real_home_is_off_limits  # noqa: F401  (autouse fi
 from zoho_projects_axi.cli.main import main
 
 # The command names the spec's CLI surface (00-overview.md, "CLI surface" and D10) allows the skill to mention.
-SPEC_COMMANDS = {"home", "auth", "project", "tasks", "task", "bug", "people", "resolve", "cache", "hooks",
+SPEC_COMMANDS = {"home", "doctor", "me", "auth", "project", "tasks", "task", "bug", "people", "resolve", "cache", "hooks",
                  "skill", "session-start"}
 
 
