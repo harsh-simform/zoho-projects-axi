@@ -21,8 +21,9 @@ These are properties the test suite checks, not promises about Zoho:
   (directory mode 700, database mode 600). `zoho-projects-axi auth logout --yes` removes the refresh token from the
   config file and deletes all of it. It cannot revoke the token at Zoho: do that in your Zoho account's connected apps.
 - **A repository can pick a project, nothing else.** `.zoho-project` (ids only, safe to commit) selects which of *your*
-  projects a checkout uses. It is read as untrusted input: digits only, 512 bytes, no symlinks, never above the
-  checkout, and it cannot set a data center, credential or URL.
+  projects a checkout uses. It is read as untrusted input: digits only, 512 bytes, no symlinks, searched upward only to
+  the enclosing git checkout (or, outside one, your home directory, which it never reads), and it cannot set a data
+  center, credential or URL.
 - **Text from tickets is data.** Ticket titles and comments are shown to the AI agent as tool output. A ticket written by
   someone else can contain instructions aimed at the agent; treat what it says like any other untrusted input.
 
