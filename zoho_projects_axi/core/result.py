@@ -39,6 +39,7 @@ class Result:
     warnings    partial-failure / caveat lines; the command still succeeded (exit 0)
     help        suggested next calls
     truncations list caps applied by the command (the renderer adds its own text cuts)
+    columns     list views only: the row fields to show instead of the schema's default columns (`--fields`)
     """
 
     entity: str
@@ -47,6 +48,7 @@ class Result:
     warnings: list[str] = field(default_factory=list)
     help: list[Hint] = field(default_factory=list)
     truncations: list[Truncation] = field(default_factory=list)
+    columns: tuple[str, ...] | None = None
 
 
 class Rendered(NamedTuple):

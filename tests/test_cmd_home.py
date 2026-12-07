@@ -123,3 +123,9 @@ def test_json_home(world):
     _, out, _ = world.run(["--json"], live_replay())
     doc = json.loads(out)
     assert doc["counts"]["overdue"] == 1 and [r["key"] for r in doc["due"]] == ["DM1-T1", "DM1-T2", "DM1-T6"]
+
+
+def test_home_counts_my_open_tasks_only_when_the_me_setting_is_set(tmp_path):
+    mine = World(tmp_path, ZOHO_PROJECTS_AXI_ME="alex").run([], live_replay())[1]
+    assert "counts: open_tasks=5 overdue=1 due_soon=2 mine=2 open=3 in_progress=2" in mine  # T1, T3 (T4 is closed)
+    assert "mine=" not in World(tmp_path / "plain").run([], live_replay())[1]

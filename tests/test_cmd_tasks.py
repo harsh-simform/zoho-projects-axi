@@ -202,3 +202,47 @@ def test_string_booleans_from_zoho_do_not_count_as_closed(world):
     body["tasks"][0]["status"]["is_closed_type"] = "false"
     _, out, _ = world.run(["tasks", "--status", "open"], replay_of((f"{PR}/tasks", body, PAGE)))
     assert "matched=1" in out
+
+
+# --- `--owner me`, `--query`, `--fields` (token-lean slices) ---------------------------------------------
+
+def test_owner_me_uses_the_me_setting(tmp_path):
+    w = World(tmp_path, ZOHO_PROJECTS_AXI_ME="bea")
+    code, out, _ = w.run(["tasks", "--owner", "me"], replay_of((f"{PR}/tasks", three(), PAGE)))
+    assert code == 0
+    assert "  DM1-T2,Fix checkout validation,In Progress,Bea Fixture" in out and "DM1-T1" not in out
+    assert "counts: matched=1 in_progress=1" in out
+
+
+def test_owner_me_without_the_setting_is_a_config_error_with_the_fix(world):
+    code, out, _ = world.run(["tasks", "--owner", "me"], replay_of((f"{PR}/tasks", three(), PAGE)))
+    assert code == 3
+    assert out.startswith("error: config.me_missing") and "me = " in out
+
+
+def test_query_matches_key_or_title_case_insensitively(world):
+    replay = replay_of((f"{PR}/tasks", three(), PAGE))
+    code, out, _ = world.run(["tasks", "--query", "CHECKOUT"], replay)
+    assert code == 0 and "DM1-T2" in out and "DM1-T1" not in out and "counts: matched=1" in out
+    assert "DM1-T3" in world.run(["tasks", "--query", "dm1-t3"])[1]  # by key; warm cache, no request
+
+
+def test_fields_projects_the_columns_and_saves_tokens(world):
+    replay = replay_of((f"{PR}/tasks", three(), PAGE))
+    default = world.run(["tasks"], replay)[1]
+    lean = world.run(["tasks", "--fields", "key,status"])[1]
+    assert "tasks[3]{key,status}:" in lean and "  DM1-T1,Open" in lean
+    assert "Alex Sample" not in lean and "Prepare" not in lean
+    assert token_count(lean) < token_count(default) * 0.7
+
+
+def test_fields_rejects_an_unknown_column_with_the_choices(world):
+    code, out, _ = world.run(["tasks", "--fields", "key,colour"], replay_of((f"{PR}/tasks", three(), PAGE)))
+    assert code == 2 and "colour" in out and "key, title, status, owner, due" in out
+
+
+def test_hints_keep_the_filters_when_there_are_more_rows(world):
+    many = tasks_body(*[task(n, f"Login bug {n}") for n in range(1, 8)])
+    out = world.run(["tasks", "--query", "login", "--fields", "key", "--limit", "3"],
+                    replay_of((f"{PR}/tasks", many, PAGE)))[1]
+    assert "tasks (+4 rows, --query login --fields key --limit 7)" in out

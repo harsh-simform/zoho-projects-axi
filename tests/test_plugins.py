@@ -53,3 +53,53 @@ def test_both_plugins_ship_the_same_login_command_and_it_only_allows_auth_calls(
     allowed = re.search(r"^allowed-tools: (.*)$", login[0], re.M).group(1)
     assert allowed == "Bash(zoho-projects-axi auth login:*), Bash(zoho-projects-axi auth status:*)"
     assert "zoho-projects-axi auth login" in login[0]
+
+
+# --- the prompt hook and the slash commands (token-lean by construction) ---------------------------------
+
+def _prompt_hook_command():
+    hooks = json.loads((SKILL / "hooks" / "hooks.json").read_text())["hooks"]["UserPromptSubmit"][0]["hooks"][0]
+    assert hooks["type"] == "command" and hooks["timeout"] <= 10
+    return hooks["command"]
+
+
+@pytest.mark.parametrize("prompt,launches", [
+    ("refactor the login module", False),
+    ("fix i18n and utf-8 handling", False),
+    ("look at DM1-T12 please", True),
+    ("bug ab1-i5 again", True),
+    ("see https://projects.zoho.eu/portal/x#taskdetail/1/2/3", True),
+])
+def test_the_prompt_hook_only_starts_the_tool_when_the_prompt_names_a_key_or_zoho_link(tmp_path, prompt, launches):
+    """uvx is slow and may touch the network; a prompt that cannot name a task must never pay for it."""
+    import subprocess
+
+    (tmp_path / "bin").mkdir()
+    shim = tmp_path / "bin" / "zoho-projects-axi"
+    shim.write_text('#!/bin/sh\necho "RAN $1"\ncat\n')
+    shim.chmod(0o755)
+    done = subprocess.run(["sh", "-c", _prompt_hook_command()], input=json.dumps({"prompt": prompt}),
+                          capture_output=True, text=True, env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(tmp_path)})
+    assert done.returncode == 0 and done.stderr == ""
+    assert ("RAN prompt-context" in done.stdout) is launches
+    if launches:
+        assert prompt in done.stdout  # the hook JSON reached the tool on stdin
+
+
+def test_the_prompt_hook_never_shows_as_an_error_when_the_tool_is_missing(tmp_path):
+    import subprocess
+
+    done = subprocess.run(["sh", "-c", _prompt_hook_command()], input='{"prompt": "DM1-T1"}', capture_output=True,
+                          text=True, env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(tmp_path / "nowhere")})
+    assert done.returncode == 0 and done.stderr == ""
+
+
+@pytest.mark.parametrize("name", ["zoho-mine", "zoho-start", "zoho-pr"])
+def test_the_slash_commands_are_short_and_only_allow_zoho_reads_and_a_few_git_calls(name):
+    text = (SKILL / "commands" / f"{name}.md").read_text()
+    front, body = text.split("---\n")[1:3]
+    assert re.search(r"^description: .{5,60}$", front, re.M)  # the only part that costs tokens while idle
+    allowed = re.search(r"^allowed-tools: (.*)$", front, re.M).group(1).split(", ")
+    assert allowed and all(re.fullmatch(r"Bash\((zoho-projects-axi (tasks|task)|git (status|switch|branch|log)):\*\)", a)
+                           for a in allowed), allowed
+    assert len(body.split()) < 130  # a command body is only read when it is run, but keep it cheap

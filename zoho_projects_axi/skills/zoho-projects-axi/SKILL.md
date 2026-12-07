@@ -31,7 +31,7 @@ nothing, use `zoho-projects-axi` (the live home view) or `zoho-projects-axi task
 | `zoho-projects-axi resolve "<text>"` | keys and projects found in free text, with suggested commands |
 | `zoho-projects-axi task <KEY>` | one task: title, status, owner, priority, due, tasklist, description |
 | `zoho-projects-axi bug <KEY>` | one bug: title, status, severity, owner, description |
-| `zoho-projects-axi tasks` | task list (key, title, status, owner) with counts by status |
+| `zoho-projects-axi tasks` | task list (key, title, status, owner) with counts by status; `--owner me`, `--query TEXT`, `--fields key,status` |
 | `zoho-projects-axi project` | project overview: status, owner, next milestone, counts |
 | `zoho-projects-axi people` | portal users and tags |
 | `zoho-projects-axi auth status` | is the config complete and the token valid |
@@ -50,6 +50,8 @@ what the question needs:
 - `zoho-projects-axi tasks --status open --owner <name> --limit 10` narrows a list before you read it; the totals
   line already counts everything, so you rarely need more rows.
 - Images are not fetched unless you ask for them.
+- `tasks --owner me --status open` is the user's own plan; `--fields key,status` drops columns you do not need.
+- A hook may already have put `mentioned[...]` lines (key, title, status, owner, due) in the turn for keys in the prompt. That is the summary; run `task KEY` only for more.
 
 ## Saving tokens
 

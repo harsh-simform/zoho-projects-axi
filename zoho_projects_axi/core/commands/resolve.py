@@ -251,6 +251,18 @@ def _milestone_hint(text: str, index) -> Hint:
     return Hint("project", {"lists": True})
 
 
+def mentioned_items(ctx: Context, text: str) -> list[_Found]:
+    """The tasks and bugs `text` names *unambiguously*, in order of appearance (at most `MAX_LISTED`), for callers
+    that act without being asked (the prompt hook). Stricter than `resolve`: only full keys (`PROJ1-T123`), Zoho
+    URLs and long internal ids count; a bare `T5` or `task 5` is prose here. Offline: reads the derived index only."""
+    scope_ = _offline_scope(ctx)
+    index = ctx.data.index(portal=scope_[0], project=scope_[1]) if scope_ else None
+    keys = index.known_keys() if index is not None else []
+    mentions = [m for m in _mentions(text[:MAX_TEXT], _prefixes(keys)) if m.prefix or m.ident]
+    found, _, _ = _entities(mentions, keys, index)
+    return [f for f in found if f.ref][:MAX_LISTED]
+
+
 def resolve(ctx: Context) -> Result:
     raw = str(ctx.params["text"])
     text = ctx.read_stdin(MAX_TEXT + 1) if raw == "-" else raw

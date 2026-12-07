@@ -33,6 +33,7 @@ _SPEC: dict[str, tuple[type, object]] = {
     "dc": (str, "com"),
     "portal_id": (str, None),
     "project_id": (str, None),
+    "me": (str, None),
     "max_images": (int, 5),
     "max_attachment_bytes": (int, DEFAULT_MAX_ATTACHMENT_BYTES),
     "ttl_long_seconds": (int, 24 * 3600),
@@ -83,6 +84,7 @@ class Settings:
     dc: str
     portal_id: str | None
     project_id: str | None
+    me: str | None
     max_images: int
     max_attachment_bytes: int
     ttl_long_seconds: int

@@ -35,7 +35,8 @@ HOOK_DEADLINE_SECONDS = 5.0  # a SessionStart hook must not hold a session up; p
 _HELP = ("--help", "-h")
 
 
-def _run_hook(spec: Spec, env: Mapping[str, str], stdout: TextIO, gateway: "ZohoGateway | None", today: date | None) -> int:
+def _run_hook(spec: Spec, env: Mapping[str, str], stdout: TextIO, gateway: "ZohoGateway | None", today: date | None,
+              stdin: TextIO | None = None) -> int:
     """Run a hook entrypoint (`Spec.hook`): its text goes to stdout, and in every other case (nothing to say,
     any exception, a hung network call) nothing does. stderr is never written, logging is muted for the run,
     and the exit code is always 0: Claude Code shows a hook that fails or prints to stderr as an error."""
@@ -46,7 +47,8 @@ def _run_hook(spec: Spec, env: Mapping[str, str], stdout: TextIO, gateway: "Zoho
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                ctx = Context(load_settings(env), {}, _gateway=gateway, env=env, today=today)
+                ctx = Context(load_settings(env), {}, _gateway=gateway, env=env, today=today,
+                              stdin=stdin if spec.stdin else None)
                 box.append(render(spec.run(ctx), "cli").text)
         except Exception:
             pass
@@ -109,7 +111,7 @@ def main(
     debug = False
     hook = next((s for s in registry if s.hook and argv and argv[0] == s.name), None)
     if hook and not any(t in _HELP for t in argv):
-        return _run_hook(hook, env, stdout, gateway, today)  # before parsing: a hook never fails on its arguments
+        return _run_hook(hook, env, stdout, gateway, today, stdin)  # before parsing: a hook never fails on its arguments
     try:
         inv = parse(argv, registry)
         debug = inv.debug
@@ -117,7 +119,7 @@ def main(
             stdout.write((command_help(inv.spec) if inv.spec else top_help(registry)) + "\n")
             return 0
         if inv.spec is not None and inv.spec.hook:  # reached with a global flag in front (`--json session-start`)
-            return _run_hook(inv.spec, env, stdout, gateway, today)
+            return _run_hook(inv.spec, env, stdout, gateway, today, stdin)
         if inv.spec is not None and inv.spec.serve:  # `zoho-projects-axi mcp`: no Result, no stdout; the server owns both
             return _run_server(serve or _serve_mcp, stderr)
         fmt = "json" if inv.json else "toon"

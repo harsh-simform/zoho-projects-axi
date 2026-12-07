@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import json
 
-from ..errors import UsageError
+from ..errors import ConfigError, UsageError
 from ..result import Hint, Result, Truncation
 from . import _shape
 from ._scope import resolve_ref, scope
 from .base import Context
 
 DEFAULT_LIMIT = 20
+FIELDS = ("key", "title", "status", "owner", "due")  # what `--fields` may name: the columns of `_shape.task_row`
 PER_PAGE = 100  # Zoho's own default and the largest page the rest of the CLI plans around
 
 
@@ -62,9 +63,34 @@ def _matches_status(record: dict, wanted: str) -> bool:
     return _shape.status_name(record).casefold() == wanted
 
 
+def owner_wanted(ctx: Context) -> str:
+    """The `--owner` text; the word `me` means the `me` setting (a name as Zoho shows it)."""
+    wanted = str(ctx.params["owner"]).casefold().strip()
+    if wanted != "me":
+        return wanted
+    if not ctx.settings.me:
+        raise ConfigError("config.me_missing", "`--owner me` needs to know who you are.",
+                          hint=f'Add me = "Your Name" to {ctx.settings.config_path} (see `zoho-projects-axi people`), '
+                               "or pass --owner NAME.")
+    return ctx.settings.me.casefold().strip()
+
+
+def fields_param(ctx: Context) -> tuple[str, ...] | None:
+    raw = ctx.params.get("fields")
+    if raw is None:
+        return None
+    wanted = tuple(dict.fromkeys(f.strip().lower() for f in str(raw).split(",") if f.strip()))
+    bad = [f for f in wanted if f not in FIELDS]
+    if not wanted or bad:
+        raise UsageError("usage.invalid_arguments", f"--fields: unknown {', '.join(bad) or 'empty list'}",
+                         hint=f"Choose from {', '.join(FIELDS)}, comma separated, e.g. --fields key,status.")
+    return wanted
+
+
 def tasks(ctx: Context) -> Result:
     limit = int_param(ctx, "limit", DEFAULT_LIMIT)
     page = int_param(ctx, "page", 1)
+    columns = fields_param(ctx)
     portal, project = scope(ctx)
 
     criteria: list[tuple[str, str]] = []
@@ -77,8 +103,12 @@ def tasks(ctx: Context) -> Result:
     if ctx.params.get("status"):
         matched = [r for r in matched if _matches_status(r, str(ctx.params["status"]))]
     if ctx.params.get("owner"):
-        wanted = str(ctx.params["owner"]).casefold().strip()
+        wanted = owner_wanted(ctx)
         matched = [r for r in matched if any(wanted in n.casefold() for n in _shape.owner_names(r))]
+    if ctx.params.get("query"):
+        needle = str(ctx.params["query"]).casefold().strip()  # the fetched page only: Zoho is not asked to search
+        matched = [r for r in matched if needle in _shape.task_key(r).casefold()
+                   or needle in str(r.get("name") or r.get("title") or "").casefold()]
 
     shown = matched[:limit]
     counts: dict = {"matched": len(matched)}
@@ -87,8 +117,8 @@ def tasks(ctx: Context) -> Result:
     counts.update(_shape.tally([_shape.status_name(r) for r in matched]))
 
     more = fetched.has_more is True or (fetched.has_more is None and len(fetched) >= PER_PAGE)
-    own = {name: ctx.params[name] for name in ("tasklist", "milestone", "status", "owner") if ctx.params.get(name)}
-    result = Result("task", [_shape.task_row(r) for r in shown], counts=counts)
+    own = {name: ctx.params[name] for name in ("tasklist", "milestone", "status", "owner", "query", "fields") if ctx.params.get(name)}
+    result = Result("task", [_shape.task_row(r) for r in shown], counts=counts, columns=columns)
     if len(shown) < len(matched):
         result.truncations.append(Truncation("tasks", len(matched) - len(shown), "rows", {**own, "limit": len(matched)}))
     if more:

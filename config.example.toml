@@ -34,6 +34,10 @@ refresh_token = "1000.replace-with-the-refresh-token"   # written by `zoho-proje
 # portal_id = "1100000000001"
 # project_id = "2200000000123"
 
+# --- You (so `tasks --owner me` and the "mine" count work) ---
+# A name as Zoho shows it; matched as a case-insensitive substring of the task owner, like --owner NAME.
+# me = "Asha K"
+
 # --- Images (task/bug --images, MCP images=true) ---
 # max_images = 5                    # at most this many images per call; 0 disables image downloads
 # max_attachment_bytes = 8388608    # skip any single image larger than this (default 8 MiB)
