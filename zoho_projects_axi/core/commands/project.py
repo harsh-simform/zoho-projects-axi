@@ -11,7 +11,9 @@ It replaces the old stateful select/switch tools: there is no other place a defa
 """
 from __future__ import annotations
 
-from ..config import split_project_ref
+from pathlib import Path
+
+from ..config import repo_root, split_project_ref, write_repo_project
 from ..config_edit import set_default_project
 from ..errors import NotFoundError, UsageError
 from ..result import Hint, Result
@@ -111,11 +113,15 @@ def use(ctx: Context) -> Result:
         raise project_not_found(ref, candidates)
     project_id = str(record.get("id") or ref)
 
+    payload = {"project": project_id, "portal": portal, "name": str(record.get("name", ""))}
+    if ctx.params.get("repo"):  # this checkout only: a committable file of ids, and the global default stays as it is
+        target = write_repo_project(repo_root(Path.cwd()), portal, project_id)
+        payload["repo_file"] = str(target)
+        return Result("default", payload, help=[Hint("project"), Hint("tasks")])
     set_default_project(ctx.settings.config_path, portal, project_id)
     warnings = []
     for name, env_name in (("portal_id", "ZOHO_PROJECTS_AXI_PORTAL_ID"), ("project_id", "ZOHO_PROJECTS_AXI_PROJECT_ID")):
         if ctx.settings.sources.get(name) == "env":
             warnings.append(f"{env_name} is set in the environment and still overrides the config file")
-    payload = {"project": project_id, "portal": portal, "name": str(record.get("name", "")),
-               "config": str(ctx.settings.config_path)}
+    payload["config"] = str(ctx.settings.config_path)
     return Result("default", payload, warnings=warnings, help=[Hint("project"), Hint("tasks")])

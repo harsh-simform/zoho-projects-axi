@@ -8,6 +8,7 @@ fallbacks; using either yields a single warning.
 from __future__ import annotations
 
 import os
+import re
 import stat
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -201,6 +202,63 @@ def split_project_ref(ref: str) -> tuple[str | None, str]:
     return None, ref
 
 
+REPO_FILE = ".zoho-project"
+_REPO_REF = re.compile(r"^(?:(\d{1,20}):)?(\d{1,20})$")
+_REPO_MAX_BYTES = 512
+_REPO_MAX_DEPTH = 25
+
+
+def repo_root(start: Path) -> Path:
+    """The directory of the git checkout `start` is in, else `start` itself."""
+    for directory in (start, *start.parents):
+        if (directory / ".git").exists():
+            return directory
+    return start
+
+
+def find_repo_project(start: Path, home: Path | None = None) -> dict[str, str]:
+    """`portal_id` / `project_id` from the nearest `.zoho-project` file, looking upward from `start` through the
+    enclosing git checkout (and never above the user's home directory). The file is data from whatever repository
+    is checked out, so it is read like untrusted input: a regular file (not a symlink) of at most 512 bytes whose
+    first non-comment line is `PROJECT` or `PORTAL:PROJECT`, digits only. Anything else is ignored. It can only
+    pick *which* of the signed-in user's projects is used; it cannot set a data center, a credential or a URL."""
+    home = home.resolve() if home else None  # injected (never asked of the OS), like every other path here
+    here = start.resolve()
+    for depth, directory in enumerate((here, *here.parents)):
+        if depth > _REPO_MAX_DEPTH or directory == home:
+            break
+        candidate = directory / REPO_FILE
+        try:
+            if candidate.is_file() and not candidate.is_symlink():
+                with candidate.open("rb") as fh:
+                    text = fh.read(_REPO_MAX_BYTES + 1).decode("utf-8", "replace")
+                if len(text) <= _REPO_MAX_BYTES:
+                    for line in text.splitlines():
+                        line = line.strip()
+                        if line and not line.startswith("#"):
+                            if match := _REPO_REF.match(line):
+                                portal, project = match.groups()
+                                return {"project_id": project, **({"portal_id": portal} if portal else {})}
+                            break
+                return {}  # a file here is ours to read once; do not fall through to a parent's
+        except OSError:
+            return {}
+        if (directory / ".git").exists():
+            break
+    return {}
+
+
+def write_repo_project(directory: Path, portal: str, project: str) -> Path:
+    """Write `<directory>/.zoho-project` (ids are not secrets; the file is meant to be committed)."""
+    if not (portal.isdigit() and project.isdigit()):
+        raise ConfigError("config.invalid", "Only numeric Zoho ids can go in a .zoho-project file.",
+                          hint="Use `project use NAME --repo` so the ids are looked up for you.")
+    target = directory / REPO_FILE
+    target.write_text(f"# Zoho Projects project for this repository (PORTAL:PROJECT). Safe to commit: ids only.\n"
+                      f"{portal}:{project}\n", encoding="utf-8")
+    return target
+
+
 def resolve_project(settings: Settings, project_arg: str | None = None) -> tuple[str, str]:
     """`--project` (either `PROJECT` or `PORTAL:PROJECT`) wins over the configured default.
     There is no stateful "selected project": every call resolves it afresh."""
@@ -226,6 +284,7 @@ def load_settings(
     legacy_env_file: Path | None = None,
     overrides: Mapping[str, object] | None = None,
     strict: bool = False,
+    cwd: Path | None = None,
 ) -> Settings:
     env = os.environ if env is None else env
     path = Path(config_path) if config_path else default_config_path(env)
@@ -250,6 +309,7 @@ def load_settings(
     layers: list[tuple[str, Mapping[str, object]]] = [
         ("flag", {k: v for k, v in (overrides or {}).items() if v is not None}),
         ("env", {n: env[f"ZOHO_PROJECTS_AXI_{n.upper()}"] for n in _SPEC if env.get(f"ZOHO_PROJECTS_AXI_{n.upper()}")}),
+        ("repo", find_repo_project(Path(cwd) if cwd else Path.cwd(), Path(env["HOME"]) if env.get("HOME") else None)),  # a checkout's own project beats the global default
         ("file", file_values),
         ("legacy-env", {**{_RENAMED_ENV[k]: v for k, v in env_renamed.items()},
                         **{_LEGACY_ENV[k]: v for k, v in env_legacy.items()}}),

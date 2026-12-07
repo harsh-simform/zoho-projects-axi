@@ -160,7 +160,7 @@ def test_unknown_subcommand_suggests_the_closest_one(tmp_path):
 def test_group_without_subcommand_lists_the_subcommands(tmp_path):
     code, out, _ = run(["auth"], tmp_path)
     assert code == 2
-    assert "status, login, login-help" in out
+    assert "status, login, logout, login-help" in out
 
 
 def test_usage_errors_never_touch_settings(tmp_path):
@@ -226,7 +226,7 @@ def test_top_level_help_lists_every_command_on_one_screen(tmp_path):
     code, out, _ = run(["--help"], tmp_path)
     assert code == 0
     assert out == golden("top-help.txt")
-    assert len(out.splitlines()) <= 32  # T14 added 4 commands; T08/T09/T11 add 3 more
+    assert len(out.splitlines()) <= 36  # T14 added 4 commands; T08/T09/T11 3 more; doctor, me, auth logout 3 more
     for spec in REGISTRY:
         assert spec.name in out
 

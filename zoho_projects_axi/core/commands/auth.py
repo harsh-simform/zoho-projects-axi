@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import html
+import os
+import shutil
 import webbrowser
 
 from .. import oauth_login
 from ..auth import ZohoAuth
-from ..config_edit import set_refresh_token
+from ..cache import cache_clear, default_cache_path
+from ..attachments import default_attachments_dir
+from ..config_edit import remove_keys, set_refresh_token
 from ..errors import UsageError
 from ..result import Hint, Result
 from ..status import auth_status, login_help
@@ -61,3 +65,28 @@ def login_steps(ctx: Context) -> Result:
     # The renderer strips HTML-looking text (Zoho's comment bodies); escape so `<module>` / `<KEY>` placeholders survive.
     rows = [{"text": html.escape(line, quote=False)} for line in login_help(ctx.settings).splitlines()]
     return Result("step", rows, help=[Hint("auth status")])
+
+
+def logout(ctx: Context) -> Result:
+    """Forget this machine's sign-in: the refresh token leaves the config file, and the cached Zoho data and
+    downloaded attachments are deleted (task text and images are account data). Never prompts: needs `--yes`.
+    It cannot revoke the token at Zoho (only GETs and the token refresh may leave this process), so it says so."""
+    if not ctx.params.get("yes"):
+        raise UsageError("usage.confirmation_required",
+                         "`auth logout` removes the refresh token from the config file and deletes cached Zoho data.",
+                         hint="Re-run with --yes (this command never prompts).")
+    env = os.environ if ctx.env is None else ctx.env
+    removed = remove_keys(ctx.settings.config_path, ("refresh_token",))
+    cache_clear(True, default_cache_path(env))
+    cache_dir = default_cache_path(env).parent
+    for sub in (default_attachments_dir(env), cache_dir / "seen"):
+        if sub.is_dir() and not sub.is_symlink():
+            shutil.rmtree(sub, ignore_errors=True)
+    warnings = []
+    if ctx.settings.sources.get("refresh_token") in ("env", "flag"):
+        warnings.append("a refresh token is also set in the environment; unset ZOHO_PROJECTS_AXI_REFRESH_TOKEN")
+    if ctx.settings.sources.get("refresh_token") in ("legacy-env", "legacy-dotenv"):
+        warnings.append("a refresh token is also set in a deprecated source (old environment variable or .env file); remove it there")
+    data = {"refresh_token": "removed from the config file" if removed else "not in the config file",
+            "cache": "cleared", "note": "the token stays valid at Zoho until you revoke the app in your Zoho account"}
+    return Result("logout", data, warnings=warnings, help=[Hint("auth login")])

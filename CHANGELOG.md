@@ -12,6 +12,19 @@
   warning; an old `zoho-axi session-start` hook is still recognized by `hooks install` / `hooks uninstall`.
   Entries below this one name the commands as they were called at the time.
 
+### Added: onboarding and security
+
+- **`doctor`**: one screen (about 150 tokens) on config, sign-in, token, data center, project, `me`, cache permissions and `uvx`,
+  with the next command to run; never prints a secret value; `--offline` skips its single token check. `/zoho-doctor` in Claude Code.
+- **`me [NAME]`**: show or set who you are, so `tasks --owner me` works without editing the config by hand.
+- **`.zoho-project`** per-repository project file, and `project use NAME --repo` to write it. Read as untrusted input (digits only,
+  512 bytes, no symlinks, bounded by the git checkout and never the home directory) and able to select a project only.
+- **`auth logout --yes`**: removes the refresh token from the config file and deletes cached responses, downloaded
+  attachments and the prompt hook's ledger. (`cache clear` still leaves attachments in place.)
+- `config_edit` can now remove keys and set `me`, with the same re-parse and atomic mode-600 guarantees; names are validated.
+- **Supply chain and secrets:** `tests/test_no_secrets.py` fails on secret-shaped strings or tracked secret files; `.gitignore`
+  now covers `config.toml`, keys and SQLite files (it did not); Dependabot for actions and pip; `SECURITY.md`.
+
 ### Added: token-lean context features
 
 Every item has a budget test (`tests/test_prompt_context.py`, `tests/test_cmd_tasks.py`, `tests/test_session_start.py`).

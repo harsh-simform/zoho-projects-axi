@@ -71,5 +71,5 @@ tally; that is a cached snapshot, so run `zoho-projects-axi` for live numbers.
 
 ## Not configured?
 
-If a command says credentials are missing, run `zoho-projects-axi auth login-help` and relay the steps to the user. If only the refresh token is missing or invalid, tell the user to run `zoho-projects-axi auth login` (it opens their browser; do not run it for them unless asked).
+If a command says credentials are missing, run `zoho-projects-axi doctor` (it names the one thing to fix) or `zoho-projects-axi auth login-help`, and relay the steps to the user. If only the refresh token is missing or invalid, tell the user to run `zoho-projects-axi auth login` (it opens their browser; do not run it for them unless asked).
 Never ask the user to paste secrets into the chat.

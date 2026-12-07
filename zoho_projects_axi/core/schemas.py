@@ -67,7 +67,7 @@ SCHEMAS: dict[str, Schema] = {s.name: s for s in (
         sections={"tasklists": "tasklist", "milestones": "milestone"},  # present only with `project --lists`
     ),
     # `project use`: what was written to the config file (T10).
-    Schema("default", "defaults", list_fields=("project", "name"), detail_fields=("portal", "name", "config"),
+    Schema("default", "defaults", list_fields=("project", "name"), detail_fields=("portal", "name", "config", "repo_file"),
            id_field="project"),
     Schema("tasklist", "tasklists", list_fields=("id", "name", "status")),
     Schema("milestone", "milestones", list_fields=("id", "name", "due", "status")),
@@ -92,6 +92,10 @@ SCHEMAS: dict[str, Schema] = {s.name: s for s in (
     Schema("skill", "skills", list_fields=("text",), detail_fields=("file", "change", "status", "backup"),
            sections={"diff": "diff_line"}, plain_sections=("diff",)),
     Schema("diff_line", "diff_lines", list_fields=("text",), verbatim=True),
+    # `doctor`: one row per check (status ok / warn / fail); the tallies ride in `counts`.
+    Schema("check", "checks", list_fields=("check", "status", "note")),
+    Schema("me", "mes", list_fields=("me",), detail_fields=("me", "config")),
+    Schema("logout", "logouts", list_fields=("refresh_token",), detail_fields=("refresh_token", "cache", "note")),
     # `prompt-context` (the UserPromptSubmit hook): the tasks/bugs a prompt names, one line each.
     Schema("mention", "mentioned", list_fields=("key", "title", "status", "owner", "due")),
     Schema("session", "sessions", list_fields=("project",), detail_fields=("project", "name", "status", "note")),
